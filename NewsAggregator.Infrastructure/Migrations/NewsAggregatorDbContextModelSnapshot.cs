@@ -22,21 +22,6 @@ namespace NewsAggregator.Infrastructure.Migrations
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
 
-            modelBuilder.Entity("ArticleCategory", b =>
-                {
-                    b.Property<Guid>("ArticlesId")
-                        .HasColumnType("uuid");
-
-                    b.Property<Guid>("CategoriesId")
-                        .HasColumnType("uuid");
-
-                    b.HasKey("ArticlesId", "CategoriesId");
-
-                    b.HasIndex("CategoriesId");
-
-                    b.ToTable("ArticleCategory");
-                });
-
             modelBuilder.Entity("NewsAggregator.Domain.Entities.Article", b =>
                 {
                     b.Property<Guid>("Id")
@@ -51,11 +36,8 @@ namespace NewsAggregator.Infrastructure.Migrations
 
                     b.Property<string>("Description")
                         .IsRequired()
-                        .HasMaxLength(5000)
-                        .HasColumnType("character varying(5000)");
-
-                    b.Property<Guid?>("FeedId")
-                        .HasColumnType("uuid");
+                        .HasMaxLength(4000)
+                        .HasColumnType("character varying(4000)");
 
                     b.Property<DateTime>("PublishedAt")
                         .HasColumnType("timestamp with time zone");
@@ -76,15 +58,29 @@ namespace NewsAggregator.Infrastructure.Migrations
 
                     b.Property<string>("Url")
                         .IsRequired()
-                        .HasColumnType("text");
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)");
 
                     b.HasKey("Id");
-
-                    b.HasIndex("FeedId");
 
                     b.HasIndex("SourceId");
 
                     b.ToTable("Articles");
+                });
+
+            modelBuilder.Entity("NewsAggregator.Domain.Entities.ArticleCategory", b =>
+                {
+                    b.Property<Guid>("ArticleId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("CategoryId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("ArticleId", "CategoryId");
+
+                    b.HasIndex("CategoryId");
+
+                    b.ToTable("ArticleCategory");
                 });
 
             modelBuilder.Entity("NewsAggregator.Domain.Entities.Category", b =>
@@ -93,58 +89,17 @@ namespace NewsAggregator.Infrastructure.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
-                    b.Property<DateTime>("CreatedAt")
-                        .HasColumnType("timestamp with time zone");
-
-                    b.Property<Guid?>("CreatedBy")
-                        .HasColumnType("uuid");
-
                     b.Property<string>("Name")
                         .IsRequired()
                         .HasMaxLength(200)
                         .HasColumnType("character varying(200)");
 
-                    b.Property<DateTime?>("UpdatedAt")
-                        .HasColumnType("timestamp with time zone");
-
-                    b.Property<Guid?>("UpdatedBy")
-                        .HasColumnType("uuid");
-
                     b.HasKey("Id");
+
+                    b.HasIndex("Name")
+                        .IsUnique();
 
                     b.ToTable("Categories");
-                });
-
-            modelBuilder.Entity("NewsAggregator.Domain.Entities.Feed", b =>
-                {
-                    b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("uuid");
-
-                    b.Property<DateTime>("CreatedAt")
-                        .HasColumnType("timestamp with time zone");
-
-                    b.Property<Guid?>("CreatedBy")
-                        .HasColumnType("uuid");
-
-                    b.Property<Guid?>("SourceId")
-                        .HasColumnType("uuid");
-
-                    b.Property<string>("Title")
-                        .IsRequired()
-                        .HasColumnType("text");
-
-                    b.Property<DateTime?>("UpdatedAt")
-                        .HasColumnType("timestamp with time zone");
-
-                    b.Property<Guid?>("UpdatedBy")
-                        .HasColumnType("uuid");
-
-                    b.HasKey("Id");
-
-                    b.HasIndex("SourceId");
-
-                    b.ToTable("Feeds");
                 });
 
             modelBuilder.Entity("NewsAggregator.Domain.Entities.Source", b =>
@@ -155,8 +110,8 @@ namespace NewsAggregator.Infrastructure.Migrations
 
                     b.Property<string>("BaseUrl")
                         .IsRequired()
-                        .HasMaxLength(500)
-                        .HasColumnType("character varying(500)");
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)");
 
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("timestamp with time zone");
@@ -191,7 +146,8 @@ namespace NewsAggregator.Infrastructure.Migrations
 
                     b.Property<string>("Email")
                         .IsRequired()
-                        .HasColumnType("text");
+                        .HasMaxLength(320)
+                        .HasColumnType("character varying(320)");
 
                     b.Property<string>("PasswordHash")
                         .IsRequired()
@@ -199,30 +155,57 @@ namespace NewsAggregator.Infrastructure.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("Email")
+                        .IsUnique();
+
                     b.ToTable("Users");
                 });
 
-            modelBuilder.Entity("ArticleCategory", b =>
+            modelBuilder.Entity("NewsAggregator.Domain.Entities.UserArticleLike", b =>
                 {
-                    b.HasOne("NewsAggregator.Domain.Entities.Article", null)
-                        .WithMany()
-                        .HasForeignKey("ArticlesId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
 
-                    b.HasOne("NewsAggregator.Domain.Entities.Category", null)
-                        .WithMany()
-                        .HasForeignKey("CategoriesId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
+                    b.Property<Guid>("ArticleId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ArticleId");
+
+                    b.HasIndex("UserId", "ArticleId")
+                        .IsUnique();
+
+                    b.ToTable("UserArticleLikes");
+                });
+
+            modelBuilder.Entity("NewsAggregator.Domain.Entities.UserCategoryPreference", b =>
+                {
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("CategoryId")
+                        .HasColumnType("uuid");
+
+                    b.Property<double>("Weight")
+                        .HasColumnType("double precision");
+
+                    b.HasKey("UserId", "CategoryId");
+
+                    b.HasIndex("CategoryId");
+
+                    b.ToTable("UserCategoryPreferences");
                 });
 
             modelBuilder.Entity("NewsAggregator.Domain.Entities.Article", b =>
                 {
-                    b.HasOne("NewsAggregator.Domain.Entities.Feed", null)
-                        .WithMany("Articles")
-                        .HasForeignKey("FeedId");
-
                     b.HasOne("NewsAggregator.Domain.Entities.Source", "Source")
                         .WithMany("Articles")
                         .HasForeignKey("SourceId")
@@ -232,23 +215,85 @@ namespace NewsAggregator.Infrastructure.Migrations
                     b.Navigation("Source");
                 });
 
-            modelBuilder.Entity("NewsAggregator.Domain.Entities.Feed", b =>
+            modelBuilder.Entity("NewsAggregator.Domain.Entities.ArticleCategory", b =>
                 {
-                    b.HasOne("NewsAggregator.Domain.Entities.Source", null)
-                        .WithMany("Feeds")
-                        .HasForeignKey("SourceId");
+                    b.HasOne("NewsAggregator.Domain.Entities.Article", "Article")
+                        .WithMany("ArticleCategories")
+                        .HasForeignKey("ArticleId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("NewsAggregator.Domain.Entities.Category", "Category")
+                        .WithMany("ArticleCategories")
+                        .HasForeignKey("CategoryId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Article");
+
+                    b.Navigation("Category");
                 });
 
-            modelBuilder.Entity("NewsAggregator.Domain.Entities.Feed", b =>
+            modelBuilder.Entity("NewsAggregator.Domain.Entities.UserArticleLike", b =>
                 {
-                    b.Navigation("Articles");
+                    b.HasOne("NewsAggregator.Domain.Entities.Article", "Article")
+                        .WithMany()
+                        .HasForeignKey("ArticleId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("NewsAggregator.Domain.Entities.User", "User")
+                        .WithMany("Likes")
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Article");
+
+                    b.Navigation("User");
+                });
+
+            modelBuilder.Entity("NewsAggregator.Domain.Entities.UserCategoryPreference", b =>
+                {
+                    b.HasOne("NewsAggregator.Domain.Entities.Category", "Category")
+                        .WithMany("Preferences")
+                        .HasForeignKey("CategoryId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("NewsAggregator.Domain.Entities.User", "User")
+                        .WithMany("Preferences")
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Category");
+
+                    b.Navigation("User");
+                });
+
+            modelBuilder.Entity("NewsAggregator.Domain.Entities.Article", b =>
+                {
+                    b.Navigation("ArticleCategories");
+                });
+
+            modelBuilder.Entity("NewsAggregator.Domain.Entities.Category", b =>
+                {
+                    b.Navigation("ArticleCategories");
+
+                    b.Navigation("Preferences");
                 });
 
             modelBuilder.Entity("NewsAggregator.Domain.Entities.Source", b =>
                 {
                     b.Navigation("Articles");
+                });
 
-                    b.Navigation("Feeds");
+            modelBuilder.Entity("NewsAggregator.Domain.Entities.User", b =>
+                {
+                    b.Navigation("Likes");
+
+                    b.Navigation("Preferences");
                 });
 #pragma warning restore 612, 618
         }

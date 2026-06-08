@@ -13,11 +13,18 @@ public sealed class CategoryConfiguration
         builder.HasKey(x => x.Id);
 
         builder.Property(x => x.Name)
+            .IsRequired()
             .HasMaxLength(200);
 
-        builder.HasMany(x => x.Articles)
-            .WithMany(x => x.Categories);
+        builder.HasIndex(x => x.Name)
+            .IsUnique();
 
-        builder.Ignore(x => x.DomainEvents);
+        builder.Navigation(x => x.ArticleCategories)
+            .UsePropertyAccessMode(
+                PropertyAccessMode.Field);
+
+        builder.Navigation(x => x.Preferences)
+            .UsePropertyAccessMode(
+                PropertyAccessMode.Field);
     }
 }
