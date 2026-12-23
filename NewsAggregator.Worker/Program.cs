@@ -9,6 +9,7 @@ builder.Services.AddApplication();
 builder.Services.AddWorkerInfrastructure(builder.Configuration);
 
 builder.Services.AddHostedService<ArticleImportConsumer>();
+builder.Services.AddHostedService<ArticleRatingConsumer>();
 
 var host = builder.Build();
 host.Run();
