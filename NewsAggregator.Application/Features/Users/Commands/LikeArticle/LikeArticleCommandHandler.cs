@@ -8,81 +8,54 @@ namespace NewsAggregator.Application.Features.Users.Commands.LikeArticle;
 
 internal sealed class LikeArticleCommandHandler(
     INewsAggregatorDbContext _context)
-    : ICommandHandler<
-        LikeArticleCommand, Result>
+    : ICommandHandler<LikeArticleCommand, Result>
 {
     public async ValueTask<Result> Handle(LikeArticleCommand command, CancellationToken cancellationToken)
     {
-        var exists =
-            await _context.UserArticleLikes
-                .AnyAsync(
-                    x =>
-                        x.UserId == command.UserId &&
-                        x.ArticleId == command.ArticleId,
-                    cancellationToken);
+        var alreadyLiked = await _context.UserArticleLikes
+            .AnyAsync(
+                x => x.UserId == command.UserId && x.ArticleId == command.ArticleId,
+                cancellationToken);
 
-        if (exists)
+        if (alreadyLiked)
         {
             return Result.Success();
         }
 
-        var article =
-            await _context.Articles
-                .Include(
-                    x => x.ArticleCategories)
-                .FirstOrDefaultAsync(
-                    x => x.Id == command.ArticleId,
-                    cancellationToken);
+        var article = await _context.Articles
+            .Include(x => x.ArticleCategories)
+            .FirstOrDefaultAsync(x => x.Id == command.ArticleId, cancellationToken);
 
         if (article is null)
         {
-            return Result.Failure(
-                new Error(
-                    "Articles.NotFound",
-                    "Article not found"));
+            return Result.Failure(Errors.NotFound("Article"));
         }
 
-        var like =
-            new UserArticleLike(
-                command.UserId,
-                command.ArticleId);
+        _context.UserArticleLikes.Add(
+            new UserArticleLike(command.UserId, command.ArticleId));
 
-        _context.UserArticleLikes
-            .Add(like);
+        var categoryIds = article.ArticleCategories
+            .Select(x => x.CategoryId)
+            .ToList();
 
-        foreach (var category
-                 in article.ArticleCategories)
+        var preferences = await _context.UserCategoryPreferences
+            .Where(x => x.UserId == command.UserId && categoryIds.Contains(x.CategoryId))
+            .ToDictionaryAsync(x => x.CategoryId, cancellationToken);
+
+        foreach (var categoryId in categoryIds)
         {
-            var preference =
-                await _context
-                    .UserCategoryPreferences
-                    .FirstOrDefaultAsync(
-                        x =>
-                            x.UserId ==
-                            command.UserId &&
-                            x.CategoryId ==
-                            category.CategoryId,
-                        cancellationToken);
-
-            if (preference is null)
-            {
-                preference =
-                    new UserCategoryPreference(
-                        command.UserId,
-                        category.CategoryId);
-
-                _context
-                    .UserCategoryPreferences
-                    .Add(preference);
-            }
-            else
+            if (preferences.TryGetValue(categoryId, out var preference))
             {
                 preference.IncreaseWeight();
             }
+            else
+            {
+                _context.UserCategoryPreferences.Add(
+                    new UserCategoryPreference(command.UserId, categoryId));
+            }
         }
 
-        await _context.SaveChangesAsync(
-            cancellationToken);
+        await _context.SaveChangesAsync(cancellationToken);
 
         return Result.Success();
     }

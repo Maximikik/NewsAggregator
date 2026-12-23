@@ -10,14 +10,15 @@ namespace NewsAggregator.WebAPI.Endpoints;
 internal static class SourceEndpoints
 {
     internal static IEndpointRouteBuilder
-        MapSourceEndpoints(
-        this IEndpointRouteBuilder app)
+    MapSourceEndpoints(
+    this IEndpointRouteBuilder app)
     {
         var group = app.MapGroup("/sources");
 
         group.MapPost(
             "/",
-            CreateSource);
+            CreateSource)
+            .RequireAuthorization();
 
         group.MapGet(
             "/",

@@ -9,15 +9,16 @@ namespace NewsAggregator.WebAPI.Endpoints;
 internal static class CategoryEndpoints
 {
     internal static IEndpointRouteBuilder
-        MapCategoryEndpoints(
-        this IEndpointRouteBuilder app)
+     MapCategoryEndpoints(
+     this IEndpointRouteBuilder app)
     {
         var group =
             app.MapGroup("/categories");
 
         group.MapPost(
             "/",
-            CreateCategory);
+            CreateCategory)
+            .RequireAuthorization();
 
         group.MapGet(
             "/{id:guid}",

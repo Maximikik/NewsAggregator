@@ -19,6 +19,10 @@ internal sealed class ImportArticlesCommandHandler(
     IArticleRater _rater)
     : ICommandHandler<ImportArticlesCommand, Result>
 {
+    private const int MaxTitleLength = 500;
+    private const int MaxDescriptionLength = 4000;
+    private const int MaxUrlLength = 2000;
+
     public async ValueTask<Result> Handle(ImportArticlesCommand command, CancellationToken cancellationToken)
     {
         var source = await _context.Sources
@@ -26,7 +30,7 @@ internal sealed class ImportArticlesCommandHandler(
 
         if (source is null)
         {
-            return Result.Failure(Errors.NotFound("Source not found"));
+            return Result.Failure(Errors.NotFound("Source"));
         }
 
         var rssArticles = await _rssParser.ParseAsync(source.BaseUrl, cancellationToken);
@@ -34,21 +38,40 @@ internal sealed class ImportArticlesCommandHandler(
         var categories = await _context.Categories
             .ToDictionaryAsync(x => x.Name, cancellationToken);
 
+        // one query for the whole feed instead of one per article
+        var feedUrls = rssArticles
+            .Select(x => x.Url)
+            .Distinct()
+            .ToList();
+
+        var existingUrls = await _context.Articles
+            .Where(x => feedUrls.Contains(x.Url))
+            .Select(x => x.Url)
+            .ToListAsync(cancellationToken);
+
+        var knownUrls = existingUrls.ToHashSet();
+
         var newArticleIds = new List<Guid>();
 
         foreach (var rssArticle in rssArticles)
         {
-            var exists = await _context.Articles
-                .AnyAsync(x => x.Url == rssArticle.Url, cancellationToken);
+            // skip broken items instead of failing the whole feed
+            if (string.IsNullOrWhiteSpace(rssArticle.Title)
+                || string.IsNullOrWhiteSpace(rssArticle.Url)
+                || rssArticle.Url.Length > MaxUrlLength)
+            {
+                continue;
+            }
 
-            if (exists)
+            // false = already in the database, or repeated inside this feed
+            if (!knownUrls.Add(rssArticle.Url))
             {
                 continue;
             }
 
             var article = new Article(
-                rssArticle.Title,
-                rssArticle.Description,
+                Truncate(rssArticle.Title, MaxTitleLength),
+                Truncate(rssArticle.Description, MaxDescriptionLength),
                 rssArticle.Url,
                 rssArticle.PublishedAt,
                 source.Id);
@@ -71,7 +94,7 @@ internal sealed class ImportArticlesCommandHandler(
 
         await _context.SaveChangesAsync(cancellationToken);
 
-        await _cache.RemoveByPrefixAsync(CacheKeys.Articles);
+        await _cache.RemoveByPrefixAsync(CacheKeys.Articles, cancellationToken);
 
         if (_rater.IsAvailable)
         {
@@ -83,4 +106,7 @@ internal sealed class ImportArticlesCommandHandler(
 
         return Result.Success();
     }
+
+    private static string Truncate(string value, int maxLength)
+        => value.Length <= maxLength ? value : value[..maxLength];
 }

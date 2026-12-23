@@ -95,9 +95,9 @@ internal static class UserEndpoints
     }
 
     private static async Task<IResult> GetFeed(
-        IMediator mediator,
-        IUserContext userContext,
-        CancellationToken cancellationToken)
+    IMediator mediator,
+    IUserContext userContext,
+    CancellationToken cancellationToken)
     {
         var result =
             await mediator.Send(
@@ -105,6 +105,6 @@ internal static class UserEndpoints
                     userContext.UserId),
                 cancellationToken);
 
-        return Results.Ok(result);
+        return result.ToHttpResult();
     }
 }

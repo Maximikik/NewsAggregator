@@ -4,7 +4,7 @@ using Riok.Mapperly.Abstractions;
 
 namespace NewsAggregator.Application.Features.Sources.Shared;
 
-[Mapper]
+[Mapper(RequiredMappingStrategy = RequiredMappingStrategy.Target)]
 public static partial class SourceMapper
 {
     public static partial SourceResponse ToResponse(Source source);

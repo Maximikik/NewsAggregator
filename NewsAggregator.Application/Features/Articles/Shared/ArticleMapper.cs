@@ -4,8 +4,9 @@ using Riok.Mapperly.Abstractions;
 
 namespace NewsAggregator.Application.Features.Articles.Shared;
 
-[Mapper]
+[Mapper(RequiredMappingStrategy = RequiredMappingStrategy.Target)]
 public static partial class ArticleMapper
 {
+    [MapProperty("Source.Name", nameof(ArticleResponse.Source))]
     public static partial ArticleResponse ToResponse(Article article);
 }

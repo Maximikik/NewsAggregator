@@ -12,19 +12,21 @@ namespace NewsAggregator.WebAPI.Endpoints;
 internal static class ArticleEndpoints
 {
     internal static IEndpointRouteBuilder
-        MapArticleEndpoints(
-        this IEndpointRouteBuilder app)
+    MapArticleEndpoints(
+    this IEndpointRouteBuilder app)
     {
         var group =
             app.MapGroup("/articles");
 
         group.MapPost(
             "/",
-            CreateArticle);
+            CreateArticle)
+            .RequireAuthorization();
 
         group.MapPost(
             "/import",
-            ImportArticles);
+            ImportArticles)
+            .RequireAuthorization();
 
         group.MapPost(
             "/{articleId:guid}/like",

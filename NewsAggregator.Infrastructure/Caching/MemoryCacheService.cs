@@ -1,5 +1,6 @@
 ﻿using Microsoft.Extensions.Caching.Memory;
 using NewsAggregator.Application.Common.Caching;
+using System.Collections.Concurrent;
 
 namespace NewsAggregator.Infrastructure.Caching;
 
@@ -7,13 +8,11 @@ public class MemoryCacheService(
     IMemoryCache _cache)
     : ICacheService
 {
-    private readonly HashSet<string> _keys = [];
+    private readonly ConcurrentDictionary<string, byte> _keys = new();
 
     public Task<T?> GetAsync<T>(string key, CancellationToken cancellationToken = default)
     {
-        return Task.FromResult(
-            _cache.Get<T>(key)
-            );
+        return Task.FromResult(_cache.Get<T>(key));
     }
 
     public Task SetAsync<T>(
@@ -22,40 +21,42 @@ public class MemoryCacheService(
         TimeSpan expiration,
         CancellationToken cancellationToken = default)
     {
-        _cache.Set(
-            key,
-            value,
-            expiration);
+        var options = new MemoryCacheEntryOptions()
+            .SetAbsoluteExpiration(expiration)
+            .RegisterPostEvictionCallback((evictedKey, _, reason, _) =>
+            {
+                if (reason == EvictionReason.Expired)
+                {
+                    _keys.TryRemove((string)evictedKey, out _);
+                }
+            });
 
-        _keys.Add(key);
+        _keys[key] = 0;
+
+        _cache.Set(key, value, options);
 
         return Task.CompletedTask;
     }
 
-    public Task RemoveAsync(string key, CancellationToken cancellation = default)
+    public Task RemoveAsync(string key, CancellationToken cancellationToken = default)
     {
+        _keys.TryRemove(key, out _);
+
         _cache.Remove(key);
 
-        _keys.Remove(key);
-
         return Task.CompletedTask;
     }
 
-    public Task RemoveByPrefixAsync(string prefix, CancellationToken cancellation = default)
+    public Task RemoveByPrefixAsync(string prefix, CancellationToken cancellationToken = default)
     {
-        var keys =
-            _keys
-                .Where(
-                    x => x.StartsWith(
-                        prefix,
-                        StringComparison.OrdinalIgnoreCase))
-                .ToList();
+        var keys = _keys.Keys
+            .Where(x => x.StartsWith(prefix, StringComparison.OrdinalIgnoreCase));
 
         foreach (var key in keys)
         {
-            _cache.Remove(key);
+            _keys.TryRemove(key, out _);
 
-            _keys.Remove(key);
+            _cache.Remove(key);
         }
 
         return Task.CompletedTask;

@@ -1,6 +1,8 @@
 ﻿using Microsoft.Extensions.DependencyInjection;
 using NewsAggregator.Application.Common.Interfaces;
 using NewsAggregator.Domain.Common;
+using System.Collections.Concurrent;
+using System.Reflection;
 
 namespace NewsAggregator.Infrastructure.Persistence;
 
@@ -8,25 +10,21 @@ internal sealed class DomainEventDispatcher(
     IServiceProvider serviceProvider)
     : IDomainEventDispatcher
 {
+    private static readonly ConcurrentDictionary<Type, MethodInfo> HandleMethods = new();
+
     public async Task DispatchAsync(
         DomainEvent domainEvent,
         CancellationToken cancellationToken = default)
     {
-        var handlerType =
-            typeof(IDomainEventHandler<>)
-                .MakeGenericType(domainEvent.GetType());
+        var handle = HandleMethods.GetOrAdd(
+            domainEvent.GetType(),
+            eventType => typeof(IDomainEventHandler<>)
+                .MakeGenericType(eventType)
+                .GetMethod("Handle")!);
 
-        var handlers =
-            serviceProvider.GetServices(handlerType);
-
-        foreach (var handler in handlers)
+        foreach (var handler in serviceProvider.GetServices(handle.DeclaringType!))
         {
-            var method =
-                handlerType.GetMethod(nameof(IDomainEventHandler<>.Handle));
-
-            await (Task)method!.Invoke(
-                handler,
-                [domainEvent, cancellationToken])!;
+            await (Task)handle.Invoke(handler, [domainEvent, cancellationToken])!;
         }
     }
 }

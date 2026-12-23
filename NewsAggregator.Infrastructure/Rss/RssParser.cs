@@ -9,7 +9,6 @@ public sealed class RssParser(
     HttpClient httpClient)
     : IRssParser
 {
-
     public async Task<IReadOnlyCollection<RssArticleModel>> ParseAsync(
         string url,
         CancellationToken cancellationToken)
@@ -24,28 +23,23 @@ public sealed class RssParser(
         var feed = SyndicationFeed.Load(reader);
 
         return feed.Items
-                .Select(
-                    item =>
-                    {
-                        var categories =
-                            item.Categories
-                                .Select(
-                                    x => x.Name)
-                                .Where(
-                                    x => !string.IsNullOrWhiteSpace(x))
-                                .Distinct()
-                                .ToList();
+            .Select(
+                item =>
+                {
+                    var categories =
+                        item.Categories
+                            .Select(x => x.Name)
+                            .Where(x => !string.IsNullOrWhiteSpace(x))
+                            .Distinct()
+                            .ToList();
 
-                        return new RssArticleModel(
-                            item.Title.Text,
-                            item.Summary?.Text ?? "",
-                            item.Links
-                                .FirstOrDefault()?
-                                .Uri
-                                .ToString() ?? "",
-                            item.PublishDate.UtcDateTime,
-                            categories);
-                    })
-                .ToList();
+                    return new RssArticleModel(
+                        item.Title?.Text ?? "",
+                        item.Summary?.Text ?? "",
+                        item.Links.FirstOrDefault()?.Uri?.ToString() ?? "",
+                        item.PublishDate.UtcDateTime,
+                        categories);
+                })
+            .ToList();
     }
 }

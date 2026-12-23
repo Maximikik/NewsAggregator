@@ -4,7 +4,7 @@ using Riok.Mapperly.Abstractions;
 
 namespace NewsAggregator.Application.Features.Categories.Shared;
 
-[Mapper]
+[Mapper(RequiredMappingStrategy = RequiredMappingStrategy.Target)]
 public static partial class CategoryMapper
 {
     public static partial CategoryResponse ToResponse(Category source);

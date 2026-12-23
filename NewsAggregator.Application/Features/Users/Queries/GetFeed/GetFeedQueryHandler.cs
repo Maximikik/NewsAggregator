@@ -8,76 +8,38 @@ namespace NewsAggregator.Application.Features.Users.Queries.GetFeed;
 
 internal sealed class GetFeedQueryHandler(
     INewsAggregatorDbContext _context)
-    : IQueryHandler<
-        GetFeedQuery, Result<List<ArticleResponse>>>
+    : IQueryHandler<GetFeedQuery, Result<List<ArticleResponse>>>
 {
+    private const int CandidateCount = 500;
+    private const int FeedSize = 50;
+
     public async ValueTask<Result<List<ArticleResponse>>> Handle(GetFeedQuery query, CancellationToken cancellationToken)
     {
-        var preferences =
-            await _context
-                .UserCategoryPreferences
-                .Where(
-                    x =>
-                        x.UserId ==
-                        query.UserId)
-                .ToListAsync(
-                    cancellationToken);
+        var weights = await _context.UserCategoryPreferences
+            .AsNoTracking()
+            .Where(x => x.UserId == query.UserId)
+            .ToDictionaryAsync(x => x.CategoryId, x => x.Weight, cancellationToken);
 
-        var scores =
-            preferences.ToDictionary(
-                x => x.CategoryId,
-                x => x.Weight);
+        var articles = await _context.Articles
+            .AsNoTracking()
+            .Include(x => x.ArticleCategories)
+            .Include(x => x.Source)
+            .OrderByDescending(x => x.PublishedAt)
+            .Take(CandidateCount)
+            .ToListAsync(cancellationToken);
 
-        var articles =
-            await _context.Articles
-                .Include(
-                    x => x.ArticleCategories)
-                .Include(
-                    x => x.Source)
-                .OrderByDescending(
-                    x => x.PublishedAt)
-                .ToListAsync(
-                    cancellationToken);
+        var feed = articles
+            .OrderByDescending(article => article.ArticleCategories
+                .Sum(x => weights.GetValueOrDefault(x.CategoryId)))
+            .ThenByDescending(article => article.PublishedAt)
+            .Take(FeedSize)
+            .Select(article => new ArticleResponse(
+                article.Id,
+                article.Title,
+                article.Description,
+                article.Source.Name))
+            .ToList();
 
-        var result =
-            articles
-                .Select(
-                    article =>
-                    {
-                        var score =
-                            article
-                                .ArticleCategories
-                                .Sum(
-                                    category =>
-                                        scores
-                                            .TryGetValue(
-                                                category.CategoryId,
-                                                out var weight)
-                                            ? weight
-                                            : 0);
-
-                        return new
-                        {
-                            Article = article,
-                            Score = score
-                        };
-                    })
-                .OrderByDescending(
-                    x => x.Score)
-                .ThenByDescending(
-                    x => x.Article.PublishedAt)
-                .Take(50)
-                .Select(
-                    x =>
-                        new ArticleResponse(
-                            x.Article.Id,
-                            x.Article.Title,
-                            x.Article.Description,
-                            x.Article.Source.Name
-                            )).ToList();
-
-        return Result<
-            List<ArticleResponse>>
-            .Success(result);
+        return Result<List<ArticleResponse>>.Success(feed);
     }
 }

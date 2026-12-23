@@ -75,6 +75,9 @@ namespace NewsAggregator.Infrastructure.Migrations
 
                     b.HasIndex("SourceId");
 
+                    b.HasIndex("Url")
+                        .IsUnique();
+
                     b.ToTable("Articles");
                 });
 

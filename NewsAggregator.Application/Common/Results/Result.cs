@@ -1,4 +1,6 @@
-﻿namespace NewsAggregator.Application.Common.Results;
+﻿using System.Text.Json.Serialization;
+
+namespace NewsAggregator.Application.Common.Results;
 
 public class Result
 {
@@ -26,6 +28,7 @@ public class Result
 
 public sealed class Result<T> : Result
 {
+    [JsonConstructor]
     private Result(
         T? value,
         bool isSuccess,

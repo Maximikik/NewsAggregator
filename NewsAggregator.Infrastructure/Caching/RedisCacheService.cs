@@ -9,6 +9,7 @@ public sealed class RedisCacheService(
     : ICacheService
 {
     private IDatabase Database => _redis.GetDatabase();
+
     public async Task<T?> GetAsync<T>(string key, CancellationToken cancellationToken = default)
     {
         var value = await Database.StringGetAsync(key);
@@ -28,7 +29,7 @@ public sealed class RedisCacheService(
         await Database.StringSetAsync(key, serialized, expiration);
     }
 
-    public async Task RemoveAsync(string key, CancellationToken cancellation = default)
+    public async Task RemoveAsync(string key, CancellationToken cancellationToken = default)
     {
         await Database.KeyDeleteAsync(key);
     }
@@ -39,7 +40,7 @@ public sealed class RedisCacheService(
         var server = _redis.GetServer(endpoint);
 
         var keys = server
-            .Keys(database: 0, pattern: $"{prefix}")
+            .Keys(database: 0, pattern: $"{prefix}*")
             .ToArray();
 
         if (keys.Length > 0)
