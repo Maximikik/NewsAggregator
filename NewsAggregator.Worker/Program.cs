@@ -4,6 +4,7 @@ using NewsAggregator.Worker;
 
 var builder = Host.CreateApplicationBuilder(args);
 
+builder.Services.AddMemoryCache();
 builder.Services.AddApplication();
 builder.Services.AddWorkerInfrastructure(builder.Configuration);
 

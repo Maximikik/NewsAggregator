@@ -1,4 +1,5 @@
 ﻿using NewsAggregator.Application.Common.Messaging;
+using NewsAggregator.Application.Features.Articles.Commands.Import;
 using RabbitMQ.Client;
 using System.Text;
 using System.Text.Json;
@@ -6,20 +7,38 @@ using System.Text.Json;
 namespace NewsAggregator.Infrastructure.Messaging;
 
 public sealed class RabbitMqMessagePublisher(
-    IChannel _channel
+    RabbitMqConnection _connection
     ) : IMessagePublisher
 {
     public async Task PublishAsync<TMessage>(TMessage message, CancellationToken cancellationToken = default)
     {
-        var json = JsonSerializer.Serialize(message);
-        var body = Encoding.UTF8.GetBytes(json);
+        var routingKey = GetRoutingKey<TMessage>();
 
-        await _channel.BasicPublishAsync(
+        var body = Encoding.UTF8.GetBytes(JsonSerializer.Serialize(message));
+
+        await using var channel = await _connection.CreateChannelAsync(
+            new CreateChannelOptions(
+                publisherConfirmationsEnabled: true,
+                publisherConfirmationTrackingEnabled: true),
+            cancellationToken);
+
+        await channel.BasicPublishAsync(
             exchange: RabbitMqTopology.Exchange,
-            routingKey: RabbitMqTopology.ArticleImportRoutingKey,
-            mandatory: false,
+            routingKey: routingKey,
+            mandatory: true,
             basicProperties: new BasicProperties { Persistent = true },
             body: body,
             cancellationToken: cancellationToken);
+    }
+
+    private static string GetRoutingKey<TMessage>()
+    {
+        if (typeof(TMessage) == typeof(ImportArticlesCommand))
+        {
+            return RabbitMqTopology.ArticleImportRoutingKey;
+        }
+
+        throw new InvalidOperationException(
+            $"No RabbitMQ route is configured for message type {typeof(TMessage).Name}.");
     }
 }

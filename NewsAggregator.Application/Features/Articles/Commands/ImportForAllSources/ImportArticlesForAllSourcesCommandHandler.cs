@@ -1,6 +1,5 @@
 ﻿using Mediator;
 using Microsoft.EntityFrameworkCore;
-using NewsAggregator.Application.Common.Caching;
 using NewsAggregator.Application.Common.Interfaces;
 using NewsAggregator.Application.Common.Messaging;
 using NewsAggregator.Application.Common.Results;
@@ -10,8 +9,7 @@ namespace NewsAggregator.Application.Features.Articles.Commands.ImportForAllSour
 
 internal sealed class ImportArticlesForAllSourcesCommandHandler(
     INewsAggregatorDbContext _context,
-    IMessagePublisher _publisher,
-    ICacheService _cache)
+    IMessagePublisher _publisher)
     : ICommandHandler<ImportArticlesForAllSourcesCommand, Result>
 {
     public async ValueTask<Result> Handle(ImportArticlesForAllSourcesCommand request, CancellationToken cancellationToken)
@@ -28,8 +26,6 @@ internal sealed class ImportArticlesForAllSourcesCommandHandler(
                 new ImportArticlesCommand(sourceId),
                 cancellationToken);
         }
-
-        await _cache.RemoveByPrefixAsync(CacheKeys.Articles, cancellationToken);
 
         return Result.Success();
     }

@@ -13,7 +13,6 @@ using NewsAggregator.Infrastructure.Messaging;
 using NewsAggregator.Infrastructure.Persistence;
 using NewsAggregator.Infrastructure.Rss;
 using NewsAggregator.Infrastructure.Services;
-using RabbitMQ.Client;
 using StackExchange.Redis;
 
 namespace NewsAggregator.Infrastructure;
@@ -50,8 +49,8 @@ public static class DependencyInjection
     }
 
     private static IServiceCollection AddShared(
-        this IServiceCollection services,
-        IConfiguration configuration)
+    this IServiceCollection services,
+    IConfiguration configuration)
     {
         if (configuration.GetValue<bool>("UseInMemoryDatabase"))
         {
@@ -102,25 +101,7 @@ public static class DependencyInjection
         services.Configure<RabbitMqOptions>(
             configuration.GetSection(RabbitMqOptions.SectionName));
 
-        var rabbitMqOptions = configuration
-            .GetSection(RabbitMqOptions.SectionName)
-            .Get<RabbitMqOptions>()!;
-
-        var connectionFactory = new ConnectionFactory
-        {
-            HostName = rabbitMqOptions.HostName,
-            Port = rabbitMqOptions.Port,
-            UserName = rabbitMqOptions.UserName,
-            Password = rabbitMqOptions.Password
-        };
-
-        var connection = connectionFactory.CreateConnectionAsync().GetAwaiter().GetResult();
-        var channel = connection.CreateChannelAsync().GetAwaiter().GetResult();
-
-        RabbitMqTopology.DeclareAsync(channel).GetAwaiter().GetResult();
-
-        services.AddSingleton(connection);
-        services.AddSingleton(channel);
+        services.AddSingleton<RabbitMqConnection>();
         services.AddSingleton<IMessagePublisher, RabbitMqMessagePublisher>();
 
         return services;
