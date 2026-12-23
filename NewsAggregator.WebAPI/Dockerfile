@@ -2,24 +2,23 @@ FROM mcr.microsoft.com/dotnet/aspnet:10.0 AS base
 RUN apt-get update \
     && apt-get install -y --no-install-recommends libgssapi-krb5-2 \
     && rm -rf /var/lib/apt/lists/*
-USER $APP_UID
 WORKDIR /app
+# the app runs as a non-root user, so it needs its own writable log folder
+RUN mkdir Logs && chown $APP_UID Logs
+USER $APP_UID
 EXPOSE 8080
-EXPOSE 8081
 
 FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
-ARG BUILD_CONFIGURATION=Release
 WORKDIR /src
+# project files first: packages are only restored again when these change
+COPY ["NewsAggregator.Domain/NewsAggregator.Domain.csproj", "NewsAggregator.Domain/"]
+COPY ["NewsAggregator.Application/NewsAggregator.Application.csproj", "NewsAggregator.Application/"]
+COPY ["NewsAggregator.Infrastructure/NewsAggregator.Infrastructure.csproj", "NewsAggregator.Infrastructure/"]
 COPY ["NewsAggregator.WebAPI/NewsAggregator.WebAPI.csproj", "NewsAggregator.WebAPI/"]
-RUN dotnet restore "./NewsAggregator.WebAPI/NewsAggregator.WebAPI.csproj"
+RUN dotnet restore "NewsAggregator.WebAPI/NewsAggregator.WebAPI.csproj"
 COPY . .
-WORKDIR "/src/NewsAggregator.WebAPI"
-RUN dotnet build "./NewsAggregator.WebAPI.csproj" -c $BUILD_CONFIGURATION -o /app/build
-FROM build AS publish
-ARG BUILD_CONFIGURATION=Release
-RUN dotnet publish "./NewsAggregator.WebAPI.csproj" -c $BUILD_CONFIGURATION -o /app/publish /p:UseAppHost=false
+RUN dotnet publish "NewsAggregator.WebAPI/NewsAggregator.WebAPI.csproj" -c Release -o /app/publish --no-restore /p:UseAppHost=false
 
 FROM base AS final
-WORKDIR /app
-COPY --from=publish /app/publish .
+COPY --from=build /app/publish .
 ENTRYPOINT ["dotnet", "NewsAggregator.WebAPI.dll"]

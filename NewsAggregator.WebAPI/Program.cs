@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore;
 using NewsAggregator.Application;
 using NewsAggregator.Infrastructure;
 using NewsAggregator.Infrastructure.BackgroundJobs;
+using NewsAggregator.WebAPI.Common;
 using NewsAggregator.WebAPI.Common.Helpers;
 using NewsAggregator.WebAPI.Extensions;
 using Serilog;
@@ -15,6 +16,7 @@ builder.Host.UseSerilog((context, configuration) =>
 });
 
 builder.Services.AddProblemDetails();
+builder.Services.AddExceptionHandler<BadRequestExceptionHandler>();
 builder.Services.AddEndpointsApiExplorer();
 
 builder.Services.AddApplication();
@@ -34,7 +36,7 @@ if (app.Environment.IsDevelopment())
 {
     app.UseSwagger();
     app.UseSwaggerUI();
-    app.UseHangfireDashboard();
+    app.UseHangfireDashboard("/hangfire", new DashboardOptions { Authorization = [] });
 
     using var scope = app.Services.CreateScope();
     var db = scope.ServiceProvider.GetRequiredService<NewsAggregatorDbContext>();

@@ -1,0 +1,99 @@
+name: newsaggregator
+
+# settings shared by the API and the Worker
+x-app-environment: &app-environment
+  ConnectionStrings__DefaultConnection: Host=postgres;Database=newsaggregator;Username=postgres;Password=${POSTGRES_PASSWORD:?set it in .env}
+  ConnectionStrings__Redis: redis:6379
+  UseRedisCache: "true"
+  RabbitMq__HostName: rabbitmq
+  RabbitMq__UserName: guest
+  RabbitMq__Password: guest
+  Llm__ApiKey: ${LLM_API_KEY:-}
+
+services:
+  api:
+    build:
+      context: .
+      dockerfile: NewsAggregator.WebAPI/Dockerfile
+    environment:
+      <<: *app-environment
+      ASPNETCORE_ENVIRONMENT: Development # applies migrations and enables Swagger
+      Jwt__Issuer: newsaggregator
+      Jwt__Audience: newsaggregator-clients
+      Jwt__SecretKey: ${JWT_SECRET_KEY:?set it in .env}
+      Jwt__ExpirationMinutes: "30"
+      Cors__AllowedOrigins__0: http://localhost:4200
+    ports:
+      - "127.0.0.1:8080:8080"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    healthcheck:
+      # the port only opens after the migrations are done
+      test: ["CMD", "bash", "-c", "</dev/tcp/localhost/8080"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+
+  worker:
+    build:
+      context: .
+      dockerfile: NewsAggregator.Worker/Dockerfile
+    environment:
+      <<: *app-environment
+      DOTNET_ENVIRONMENT: Development
+    depends_on:
+      api:
+        condition: service_healthy
+    restart: unless-stopped
+
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: newsaggregator
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set it in .env}
+    ports:
+      - "127.0.0.1:5433:5432" # 5433, so it doesn't clash with a Postgres installed on your PC
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h localhost -U postgres -d newsaggregator"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+
+  redis:
+    image: redis:8-alpine
+    ports:
+      - "127.0.0.1:6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+
+  rabbitmq:
+    image: rabbitmq:4-management
+    hostname: rabbitmq # the data folder is named after the host, so keep it fixed
+    ports:
+      - "127.0.0.1:5672:5672"
+      - "127.0.0.1:15672:15672" # management UI
+    volumes:
+      - rabbitmq-data:/var/lib/rabbitmq
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "check_port_connectivity"]
+      interval: 10s
+      timeout: 10s
+      retries: 12
+    restart: unless-stopped
+
+volumes:
+  postgres-data:
+  rabbitmq-data:
