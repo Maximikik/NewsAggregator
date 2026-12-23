@@ -1,9 +1,12 @@
 ﻿using Mediator;
 using Microsoft.EntityFrameworkCore;
+using NewsAggregator.Application.Common.Ai;
 using NewsAggregator.Application.Common.Caching;
 using NewsAggregator.Application.Common.Interfaces;
+using NewsAggregator.Application.Common.Messaging;
 using NewsAggregator.Application.Common.Results;
 using NewsAggregator.Application.Features.Articles.Commands.Import;
+using NewsAggregator.Application.Features.Articles.Commands.Rate;
 using NewsAggregator.Domain.Entities;
 
 namespace NewsAggregator.Application.Features.Articles.Import;
@@ -11,92 +14,72 @@ namespace NewsAggregator.Application.Features.Articles.Import;
 internal sealed class ImportArticlesCommandHandler(
     INewsAggregatorDbContext _context,
     IRssParser _rssParser,
-    ICacheService _cache)
-    : ICommandHandler<
-        ImportArticlesCommand, Result>
+    ICacheService _cache,
+    IMessagePublisher _publisher,
+    IArticleRater _rater)
+    : ICommandHandler<ImportArticlesCommand, Result>
 {
     public async ValueTask<Result> Handle(ImportArticlesCommand command, CancellationToken cancellationToken)
     {
-        var source =
-            await _context.Sources
-                .FirstOrDefaultAsync(
-                    x =>
-                        x.Id ==
-                        command.SourceId,
-                    cancellationToken);
+        var source = await _context.Sources
+            .FirstOrDefaultAsync(x => x.Id == command.SourceId, cancellationToken);
 
         if (source is null)
         {
-            return Result.Failure(
-                Errors.NotFound(
-                    "Source not found"));
+            return Result.Failure(Errors.NotFound("Source not found"));
         }
 
-        var rssArticles =
-            await _rssParser.ParseAsync(
-                source.BaseUrl,
-                cancellationToken);
+        var rssArticles = await _rssParser.ParseAsync(source.BaseUrl, cancellationToken);
 
-        var categories =
-            await _context.Categories
-                .ToDictionaryAsync(
-                    x => x.Name,
-                    cancellationToken);
+        var categories = await _context.Categories
+            .ToDictionaryAsync(x => x.Name, cancellationToken);
+
+        var newArticleIds = new List<Guid>();
 
         foreach (var rssArticle in rssArticles)
         {
-            var exists =
-                await _context.Articles
-                    .AnyAsync(
-                        x =>
-                            x.Url ==
-                            rssArticle.Url,
-                        cancellationToken);
+            var exists = await _context.Articles
+                .AnyAsync(x => x.Url == rssArticle.Url, cancellationToken);
 
             if (exists)
             {
                 continue;
             }
 
-            var article =
-                new Article(
-                    rssArticle.Title,
-                    rssArticle.Description,
-                    rssArticle.Url,
-                    rssArticle.PublishedAt,
-                    source.Id);
+            var article = new Article(
+                rssArticle.Title,
+                rssArticle.Description,
+                rssArticle.Url,
+                rssArticle.PublishedAt,
+                source.Id);
 
-            foreach (var categoryName
-                in rssArticle.Categories)
+            foreach (var categoryName in rssArticle.Categories)
             {
-                if (!categories.TryGetValue(
-                    categoryName,
-                    out var category))
+                if (!categories.TryGetValue(categoryName, out var category))
                 {
-                    category =
-                        new Category(
-                            categoryName);
-
-                    categories.Add(
-                        categoryName,
-                        category);
-
-                    _context.Categories.Add(
-                        category);
+                    category = new Category(categoryName);
+                    categories.Add(categoryName, category);
+                    _context.Categories.Add(category);
                 }
 
-                article.AddCategory(
-                    category);
+                article.AddCategory(category);
             }
 
-            _context.Articles.Add(
-                article);
+            _context.Articles.Add(article);
+            newArticleIds.Add(article.Id);
         }
 
-        await _context.SaveChangesAsync(
-            cancellationToken);
+        await _context.SaveChangesAsync(cancellationToken);
 
         await _cache.RemoveByPrefixAsync(CacheKeys.Articles);
+
+        if (_rater.IsAvailable)
+        {
+            foreach (var articleId in newArticleIds)
+            {
+                await _publisher.PublishAsync(new RateArticleCommand(articleId), cancellationToken);
+            }
+        }
 
         return Result.Success();
     }

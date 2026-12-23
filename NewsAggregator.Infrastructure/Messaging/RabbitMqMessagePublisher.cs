@@ -1,5 +1,6 @@
 ﻿using NewsAggregator.Application.Common.Messaging;
 using NewsAggregator.Application.Features.Articles.Commands.Import;
+using NewsAggregator.Application.Features.Articles.Commands.Rate;
 using RabbitMQ.Client;
 using System.Text;
 using System.Text.Json;
@@ -35,7 +36,12 @@ public sealed class RabbitMqMessagePublisher(
     {
         if (typeof(TMessage) == typeof(ImportArticlesCommand))
         {
-            return RabbitMqTopology.ArticleImportRoutingKey;
+            return RabbitMqTopology.ArticleImport.RoutingKey;
+        }
+
+        if (typeof(TMessage) == typeof(RateArticleCommand))
+        {
+            return RabbitMqTopology.ArticleRating.RoutingKey;
         }
 
         throw new InvalidOperationException(

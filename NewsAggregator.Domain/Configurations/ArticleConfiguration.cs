@@ -37,5 +37,7 @@ public sealed class ArticleConfiguration
         builder.Navigation(x => x.ArticleCategories)
             .UsePropertyAccessMode(
                 PropertyAccessMode.Field);
+
+        builder.Property(x => x.RatingReason).HasMaxLength(1000);
     }
 }

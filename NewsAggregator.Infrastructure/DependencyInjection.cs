@@ -3,10 +3,12 @@ using Hangfire.PostgreSql;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using NewsAggregator.Application.Common.Ai;
 using NewsAggregator.Application.Common.Authentication;
 using NewsAggregator.Application.Common.Caching;
 using NewsAggregator.Application.Common.Interfaces;
 using NewsAggregator.Application.Common.Messaging;
+using NewsAggregator.Infrastructure.Ai;
 using NewsAggregator.Infrastructure.Authentication;
 using NewsAggregator.Infrastructure.Caching;
 using NewsAggregator.Infrastructure.Messaging;
@@ -103,6 +105,10 @@ public static class DependencyInjection
 
         services.AddSingleton<RabbitMqConnection>();
         services.AddSingleton<IMessagePublisher, RabbitMqMessagePublisher>();
+
+        services.Configure<LlmOptions>(configuration.GetSection(LlmOptions.SectionName));
+        services.AddHttpClient<IArticleRater, AnthropicArticleRater>(client =>
+            client.Timeout = TimeSpan.FromSeconds(30));
 
         return services;
     }

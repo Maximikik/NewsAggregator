@@ -52,7 +52,13 @@ public sealed class Article
 
     public string Url { get; private set; } = null!;
 
+
     public DateTime PublishedAt { get; private set; }
+    public int? Rating { get; private set; }
+
+    public string? RatingReason { get; private set; }
+
+    public DateTime? RatedAt { get; private set; }
 
     public Guid SourceId { get; private set; }
 
@@ -92,5 +98,11 @@ public sealed class Article
     public void ClearDomainEvents()
     {
         _domainEvents.Clear();
+    }
+    public void Rate(int score, string reason, DateTime ratedAt)
+    {
+        Rating = score;
+        RatingReason = reason;
+        RatedAt = ratedAt;
     }
 }
