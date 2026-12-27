@@ -4,4 +4,6 @@ public sealed record ArticleResponse(
     Guid Id,
     string Title,
     string Description,
-    string Source);
+    string Source,
+    int? Rating,
+    string? RatingReason);

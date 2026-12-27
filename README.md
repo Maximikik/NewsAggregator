@@ -177,7 +177,6 @@ GitHub Actions runs the same tests on every pull request and also starts the who
 
 ## Roadmap
 
-- Return article ratings from the API and use them in the feed
 - Angular client (in progress)
 
 ## Author
