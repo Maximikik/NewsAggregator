@@ -1,5 +1,8 @@
-﻿namespace NewsAggregator.WebAPI.Contracts.Articles;
+﻿using NewsAggregator.Application.Features.Articles.Queries.GetAll;
+
+namespace NewsAggregator.WebAPI.Contracts.Articles;
 
 internal sealed record GetAllArticlesRequest(
     int PageNumber,
-    int PageSize);
+    int PageSize,
+    ArticleSort? Sort);

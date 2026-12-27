@@ -13,9 +13,19 @@ internal sealed class GetAllArticlesQueryHandler(
 {
     public async ValueTask<Result<ArticlesResponse>> Handle(GetAllArticlesQuery request, CancellationToken cancellationToken)
     {
-        var articles = await _context.Articles
-            .Include(x => x.Source)
-            .OrderByDescending(x => x.CreatedAt)
+        var query = _context.Articles
+            .AsNoTracking()
+            .Include(x => x.Source);
+
+        var sorted = request.Sort == ArticleSort.Rating
+            ? query
+                .OrderByDescending(x => x.Rating ?? 0)
+                .ThenByDescending(x => x.PublishedAt)
+            : query
+                .OrderByDescending(x => x.CreatedAt);
+
+        var articles = await sorted
+            .ThenBy(x => x.Id)
             .Skip((request.PageNumber - 1) * request.PageSize)
             .Take(request.PageSize)
             .ToListAsync(cancellationToken);

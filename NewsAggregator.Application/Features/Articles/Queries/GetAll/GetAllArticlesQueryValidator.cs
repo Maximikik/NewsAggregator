@@ -9,5 +9,6 @@ internal class GetAllArticlesQueryValidator
     {
         RuleFor(x => x.PageNumber).GreaterThan(0).LessThan(int.MaxValue);
         RuleFor(x => x.PageSize).GreaterThan(0).LessThan(int.MaxValue);
+        RuleFor(x => x.Sort).IsInEnum();
     }
 }

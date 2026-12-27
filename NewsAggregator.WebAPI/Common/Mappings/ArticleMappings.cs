@@ -20,6 +20,7 @@ internal static class ArticleMappings
     {
         return new GetAllArticlesQuery(
             request.PageNumber,
-            request.PageSize);
+            request.PageSize,
+            request.Sort ?? ArticleSort.Newest);
     }
 }
