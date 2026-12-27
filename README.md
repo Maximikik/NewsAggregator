@@ -1,54 +1,104 @@
 # NewsAggregator
 
-A news aggregation backend built with **ASP.NET Core (.NET 10)** and **PostgreSQL**. It collects articles from RSS sources on a schedule, organises them by category, and serves them through a REST API with JWT authentication, a personalised feed, and Redis caching.
+[![CI](https://github.com/Maximikik/NewsAggregator/actions/workflows/ci.yml/badge.svg?branch=master)](https://github.com/Maximikik/NewsAggregator/actions/workflows/ci.yml)
 
-The project is built around **Clean Architecture** and **CQRS**, and is the backend for a companion Angular client (in progress).
+A news aggregation backend built with **ASP.NET Core (.NET 10)**, **PostgreSQL**, **RabbitMQ** and **Redis**. It imports articles from RSS sources in the background, rates them with an LLM, and serves them through a REST API with JWT authentication and a personalised feed.
+
+The project follows **Clean Architecture** and **CQRS**, and is the backend for a companion Angular client (in progress).
+
+## Quick start
+
+You only need [Docker](https://www.docker.com/products/docker-desktop/).
+
+```bash
+git clone https://github.com/Maximikik/NewsAggregator.git
+cd NewsAggregator
+cp .env.example .env
+docker compose up -d --build
+```
+
+Change the values in `.env` before using this anywhere except your own machine.
+
+| What | Where |
+|---|---|
+| Swagger UI | http://localhost:8080/swagger |
+| Hangfire dashboard | http://localhost:8080/hangfire |
+| RabbitMQ management | http://localhost:15672 (guest / guest) |
+
+To see it working: register and log in through Swagger, click **Authorize** and paste the access token, then add a source with `POST /sources`:
+
+```json
+{ "name": "BBC News", "baseUrl": "https://feeds.bbci.co.uk/news/rss.xml" }
+```
+
+Its articles appear in `GET /articles` within 5 minutes, or right away if you trigger the `import-articles` job in the Hangfire dashboard.
 
 ## Features
 
-- **RSS import:** a recurring background job (Hangfire) fetches new articles from registered sources every 5 minutes
-- **Sources, categories, articles:** create and query each resource through the API
-- **Authentication:** registration and login with JWT access tokens and revocable refresh tokens; passwords hashed with BCrypt
-- **Personalised feed:** an authenticated endpoint that serves articles for the current user
-- **Likes:** authenticated users can like articles
-- **Caching:** query results cached through a pipeline behaviour; Redis or in-memory cache selectable by configuration
-- **Observability:** structured logging with Serilog (console and rolling file), request performance and error logging behaviours
-- **API docs:** Swagger UI in development, plus a ready-made Postman collection in `postman/`
-- **Docker:** Dockerfile for the Web API
+- **Background import:** every 5 minutes a Hangfire job queues one RabbitMQ message per source, and a separate Worker service imports the articles
+- **AI rating:** new articles are scored from 1 to 10 by Anthropic's Claude; without an API key this step is simply switched off
+- **Reliable messaging:** failed messages are retried 3 times with a 30-second delay, then moved to a dead-letter queue
+- **Personalised feed:** liking an article raises the weight of its categories, and the feed puts those categories first
+- **Authentication:** JWT access tokens and revocable refresh tokens; passwords hashed with BCrypt
+- **Caching:** query results cached in Redis or in memory, selected by configuration
+- **Observability:** structured logging with Serilog, plus performance and error logging for every request
+- **API docs:** Swagger UI in development and a Postman collection in `postman/`
+
+## How it works
+
+```mermaid
+flowchart LR
+    Client -->|REST| API[Web API]
+    API --> DB[(PostgreSQL)]
+    API --> Cache[(Redis)]
+    API -->|import job, every 5 min| MQ[[RabbitMQ]]
+    MQ -->|import and rating messages| Worker
+    Worker -->|rating messages| MQ
+    Worker -->|fetch| RSS[RSS feeds]
+    Worker -->|rate| LLM[Anthropic API]
+    Worker --> DB
+    Worker --> Cache
+```
+
+Each queue has a `.retry` queue for delayed retries and a `.dead` queue for messages that could not be processed.
+
+## Architecture
+
+Dependencies point inwards:
+
+```
+NewsAggregator.WebAPI            Minimal API endpoints, request contracts, auth/CORS/Swagger setup
+NewsAggregator.Worker            RabbitMQ consumers that import and rate articles
+NewsAggregator.Infrastructure    EF Core, migrations, JWT, cache, RabbitMQ, RSS parser, Anthropic client, Hangfire jobs
+NewsAggregator.Application       Use cases (commands/queries), validators, pipeline behaviours, interfaces
+NewsAggregator.Domain            Entities, domain events, EF Core configurations
+NewsAggregator.Tests             Automated tests
+```
+
+Key design decisions:
+
+- **CQRS with pipeline behaviours:** validation, caching, performance monitoring and error logging live in one place instead of in every handler.
+- **Result pattern:** handlers return explicit success or error results for expected failures instead of throwing exceptions.
+- **Import and rating are separate messages:** a slow or failing LLM never blocks or repeats an import.
+- **Safe to repeat:** RabbitMQ can deliver a message twice, so imports skip articles that already exist and rated articles are not rated again.
+- **Untrusted input:** source URLs that point to private networks are rejected, and the LLM prompt treats article text as data, not instructions.
 
 ## Tech stack
 
 | Area | Technology |
 |---|---|
-| Runtime | .NET 10, ASP.NET Core Minimal APIs |
-| Data | Entity Framework Core 10, PostgreSQL (Npgsql), migrations |
-| CQRS | Mediator (source generator), FluentValidation, Result pattern |
-| Background jobs | Hangfire (PostgreSQL storage) |
-| Caching | Redis (StackExchange.Redis) or in-memory |
-| Auth | JWT bearer, refresh tokens, BCrypt.Net |
+| Runtime | .NET 10, ASP.NET Core Minimal APIs, Worker Service |
+| Data | PostgreSQL, Entity Framework Core 10 |
+| CQRS | Mediator (source generator), FluentValidation |
+| Messaging | RabbitMQ |
+| Background jobs | Hangfire |
+| Caching | Redis or in-memory |
+| AI | Anthropic API |
+| Auth | JWT bearer, refresh tokens, BCrypt |
 | Mapping | Mapperly (compile-time) |
-| Feeds | System.ServiceModel.Syndication (RSS) |
 | Logging | Serilog |
-| API docs | Swagger / OpenAPI |
-| Containers | Docker |
-
-## Architecture
-
-The solution follows Clean Architecture; dependencies point inwards.
-
-```
-NewsAggregator.WebAPI            Minimal API endpoints, request contracts, auth/CORS/Swagger setup
-NewsAggregator.Application       Use cases (commands/queries), validators, pipeline behaviours, interfaces
-NewsAggregator.Domain            Entities, domain events, EF Core configurations
-NewsAggregator.Infrastructure    EF Core DbContext, migrations, JWT, Redis/memory cache, RSS parser, Hangfire jobs
-```
-
-Key design decisions:
-
-- **CQRS with pipeline behaviours:** every command and query passes through validation, caching, performance monitoring and error logging behaviours, so cross-cutting concerns live in one place.
-- **Result pattern:** handlers return explicit success/error results that the API layer maps to HTTP responses, instead of throwing exceptions for expected failures.
-- **Domain events:** entities raise events (for example, article imported or liked) that are handled through a domain event dispatcher.
-- **Feature folders:** the Application layer is organised by feature (Articles, Categories, Sources, Users), each with its own commands, queries and events.
+| Tests | xUnit |
+| Delivery | Docker Compose, GitHub Actions |
 
 ## API overview
 
@@ -59,76 +109,76 @@ Key design decisions:
 | POST | `/users/refresh` | Exchange a refresh token for new tokens | no |
 | POST | `/users/logout` | Revoke a refresh token | no |
 | GET | `/users/feed` | Personalised article feed | yes |
-| GET | `/articles` | List articles | no |
+| GET | `/articles` | List articles, page by page | no |
 | GET | `/articles/{id}` | Get an article | no |
-| POST | `/articles` | Create an article | no |
-| POST | `/articles/import` | Import articles from a source | no |
+| POST | `/articles` | Create an article | yes |
+| POST | `/articles/import` | Import articles from a source now | yes |
 | POST | `/articles/{articleId}/like` | Like an article | yes |
-| GET | `/categories` | List categories | no |
-| POST | `/categories` | Create a category | no |
+| GET | `/categories/{id}` | Get a category | no |
+| POST | `/categories` | Create a category | yes |
 | GET | `/sources` | List sources | no |
 | GET | `/sources/{id}` | Get a source | no |
-| POST | `/sources` | Create a source | no |
+| POST | `/sources` | Create a source | yes |
 
-Swagger UI describes the exact request and response shapes when the app runs in Development.
+## Configuration
 
-## Getting started
+Docker Compose reads these from `.env`, which is not committed:
 
-### Prerequisites
+| Variable | Purpose |
+|---|---|
+| `POSTGRES_PASSWORD` | Database password |
+| `JWT_SECRET_KEY` | Signs access tokens, at least 32 characters |
+| `LLM_API_KEY` | Anthropic API key; leave empty to turn rating off |
 
-- [.NET 10 SDK](https://dotnet.microsoft.com/download)
-- PostgreSQL
-- Redis (optional; the app can use an in-memory cache instead)
+## Development
 
-### Configuration
-
-Secrets are not stored in the repository. Set them with [user secrets](https://learn.microsoft.com/aspnet/core/security/app-secrets) or environment variables:
+You need the [.NET 10 SDK](https://dotnet.microsoft.com/download). Start only the infrastructure in Docker:
 
 ```bash
-cd NewsAggregator.WebAPI
-dotnet user-secrets set "ConnectionStrings:DefaultConnection" "Host=localhost;Database=newsaggregator;Username=postgres;Password=<password>"
-dotnet user-secrets set "Jwt:Issuer" "newsaggregator"
-dotnet user-secrets set "Jwt:Audience" "newsaggregator-clients"
-dotnet user-secrets set "Jwt:SecretKey" "<a-long-random-secret-at-least-32-characters>"
-dotnet user-secrets set "Jwt:ExpirationMinutes" "30"
-dotnet user-secrets set "Cors:AllowedOrigins:0" "http://localhost:4200"
+docker compose up -d postgres redis rabbitmq
 ```
 
-Optional switch:
+Set the secrets once, using the password from your `.env`:
 
-| Setting | Effect |
-|---|---|
-| `UseRedisCache` = `true` | Use Redis (also set `ConnectionStrings:Redis`); otherwise in-memory cache is used |
+```bash
+dotnet user-secrets --project NewsAggregator.WebAPI set "ConnectionStrings:DefaultConnection" "Host=localhost;Port=5433;Database=newsaggregator;Username=postgres;Password=<password>"
+dotnet user-secrets --project NewsAggregator.WebAPI set "ConnectionStrings:Redis" "localhost:6379"
+dotnet user-secrets --project NewsAggregator.WebAPI set "UseRedisCache" "true"
+dotnet user-secrets --project NewsAggregator.WebAPI set "RabbitMq:HostName" "localhost"
+dotnet user-secrets --project NewsAggregator.WebAPI set "RabbitMq:UserName" "guest"
+dotnet user-secrets --project NewsAggregator.WebAPI set "RabbitMq:Password" "guest"
+dotnet user-secrets --project NewsAggregator.WebAPI set "Jwt:Issuer" "newsaggregator"
+dotnet user-secrets --project NewsAggregator.WebAPI set "Jwt:Audience" "newsaggregator-clients"
+dotnet user-secrets --project NewsAggregator.WebAPI set "Jwt:SecretKey" "<random-text-of-at-least-32-characters>"
+dotnet user-secrets --project NewsAggregator.WebAPI set "Jwt:ExpirationMinutes" "30"
+dotnet user-secrets --project NewsAggregator.WebAPI set "Cors:AllowedOrigins:0" "http://localhost:4200"
+dotnet user-secrets --project NewsAggregator.Worker set "ConnectionStrings:DefaultConnection" "Host=localhost;Port=5433;Database=newsaggregator;Username=postgres;Password=<password>"
+```
 
-### Run
+Run the API first, because it applies the database migrations, then the Worker in a second terminal:
 
 ```bash
 dotnet run --project NewsAggregator.WebAPI
 ```
 
-In Development the app applies database migrations on startup and exposes:
+```bash
+dotnet run --project NewsAggregator.Worker
+```
 
-- Swagger UI at `/swagger`
-- Hangfire dashboard at `/hangfire`
+Swagger is then at http://localhost:5041/swagger.
 
-### Run with Docker
+Run the tests (no database or Docker needed):
 
 ```bash
-docker build -t newsaggregator -f NewsAggregator.WebAPI/Dockerfile .
-docker run -p 8080:8080 \
-  -e ConnectionStrings__DefaultConnection="<connection string>" \
-  -e Jwt__Issuer="newsaggregator" \
-  -e Jwt__Audience="newsaggregator-clients" \
-  -e Jwt__SecretKey="<secret>" \
-  -e Jwt__ExpirationMinutes=30 \
-  newsaggregator
+dotnet test
 ```
+
+GitHub Actions runs the same tests on every pull request and also starts the whole Docker Compose stack.
 
 ## Roadmap
 
+- Return article ratings from the API and use them in the feed
 - Angular client (in progress)
-- Automated tests
-- Docker Compose setup with PostgreSQL and Redis
 
 ## Author
 
