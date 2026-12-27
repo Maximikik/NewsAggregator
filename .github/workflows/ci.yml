@@ -1,0 +1,42 @@
+name: CI
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10.0.x
+
+      - run: dotnet build NewsAggregator.slnx -c Release
+
+      - run: dotnet test NewsAggregator.slnx -c Release --no-build
+
+  docker:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Start the whole stack
+        run: |
+          cp .env.example .env
+          docker compose up -d --build --wait
+
+      - name: Check that the API answers
+        run: curl --fail "http://localhost:8080/articles?pageNumber=1&pageSize=1"
+
+      - name: Show logs if something failed
+        if: failure()
+        run: docker compose logs
